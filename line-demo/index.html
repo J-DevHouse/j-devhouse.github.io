@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>オンライン予約 | LINE LIFF</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-24">
+
+  <!-- ★★★ デプロイ前にここ2行だけ書き換えてください ★★★ -->
+  <script>
+    const CONFIG = {
+      LIFF_ID: 'YOUR_LIFF_ID_HERE',          // 例: 2001234567-AbCdEfGh
+      GAS_WEBAPP_URL: 'YOUR_GAS_WEBAPP_URL'  // 例: https://script.google.com/macros/s/AKfycb.../exec
+    };
+  </script>
+
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20 px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 id="shopTitle" class="text-base font-bold text-slate-900">オンライン予約</h1>
+      <p id="subTitle" class="text-xs text-slate-500">空き枠リアルタイム表示</p>
+    </div>
+    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+      <button type="button" data-lang="ja" class="lang-btn px-2 py-1 text-xs font-bold rounded-md bg-white shadow-sm">日本語</button>
+      <button type="button" data-lang="zh" class="lang-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600">中文</button>
+      <button type="button" data-lang="en" class="lang-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600">EN</button>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto px-4 py-5 space-y-5">
+    <div id="statusBanner" class="hidden p-3 rounded-xl text-xs font-medium"></div>
+
+    <!-- Step 1: Menu -->
+    <section>
+      <label id="lblMenu" class="block text-xs font-bold text-slate-700 mb-2">1. メニューを選択</label>
+      <div id="menuList" class="space-y-2"></div>
+    </section>
+
+    <!-- Step 2: Date -->
+    <section>
+      <label id="lblDate" class="block text-xs font-bold text-slate-700 mb-2">2. 日付を選択</label>
+      <div id="dateList" class="flex gap-2 overflow-x-auto pb-2"></div>
+    </section>
+
+    <!-- Step 3: Time -->
+    <section>
+      <label id="lblTime" class="block text-xs font-bold text-slate-700 mb-2">3. 時間を選択</label>
+      <div id="timeList" class="grid grid-cols-3 gap-2"></div>
+    </section>
+
+    <!-- Step 4: Name & Note -->
+    <section class="space-y-3 pt-2 border-t border-slate-200">
+      <div>
+        <label id="lblName" class="block text-xs font-bold text-slate-700 mb-1">お名前</label>
+        <input id="nameInput" type="text" placeholder="山田 太郎"
+          class="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#06C755]" />
+      </div>
+      <div>
+        <label id="lblNote" class="block text-xs font-bold text-slate-700 mb-1">ご要望・アレルギー等（多言語自動翻訳）</label>
+        <textarea id="noteInput" rows="2"
+          class="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#06C755]"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <footer class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 p-3 z-20">
+    <div class="max-w-md mx-auto">
+      <button id="submitBtn" type="button"
+        class="w-full py-3.5 rounded-xl bg-[#06C755] hover:bg-[#05b04b] disabled:bg-slate-300 text-white font-bold text-sm shadow-sm transition">
+        この内容で予約を確定する
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    const MENUS = [
+      { id: 'cut', ja: 'カット＆トリートメント (60分)', zh: '剪发 + 护理套餐 (60分钟)', en: 'Cut & Treatment (60 min)', price: '¥6,600' },
+      { id: 'nail', ja: '定額ジェルネイル (90分)', zh: '日式凝胶美甲套餐 (90分钟)', en: 'Japanese Gel Nail (90 min)', price: '¥8,800' },
+      { id: 'seitai', ja: '小顔・骨盤整体ケア (60分)', zh: '小颜骨盆调理整体 (60分钟)', en: 'Body Alignment Care (60 min)', price: '¥7,700' }
+    ];
+
+    const TEXT = {
+      ja: { sub: '空き枠リアルタイム表示', m: '1. メニューを選択', d: '2. 日付を選択', t: '3. 時間を選択', n: 'お名前', note: 'ご要望・アレルギー等', btn: 'この内容で予約を確定する', full: '満席', open: '空き', loading: '空き枠を読み込み中...', submitting: '予約を確定しています...' },
+      zh: { sub: '实时空档查询（支持中文）', m: '1. 选择服务项目', d: '2. 选择日期', t: '3. 选择可约时间', n: '您的称呼', note: '备注 / 过敏史（将自动译为日文给店主）', btn: '确认预约', full: '已满', open: '可约', loading: '正在获取实时空档...', submitting: '正在写入日历并确认...' },
+      en: { sub: 'Real-time availability', m: '1. Choose Service', d: '2. Select Date', t: '3. Select Time', n: 'Your Name', note: 'Notes (Auto-translated to JP)', btn: 'Confirm Booking', full: 'Full', open: 'Open', loading: 'Loading slots...', submitting: 'Confirming booking...' }
+    };
+
+    const state = {
+      lang: 'ja',
+      userId: 'browser-guest',
+      displayName: '',
+      days: [],
+      selectedMenuId: 'cut',
+      selectedDate: null,
+      selectedTime: null,
+      submitting: false
+    };
+
+    function showBanner(msg, type) {
+      const el = document.getElementById('statusBanner');
+      el.textContent = msg;
+      el.className = type === 'error'
+        ? 'p-3 rounded-xl text-xs font-medium bg-red-50 text-red-700 border border-red-200'
+        : 'p-3 rounded-xl text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+      el.classList.remove('hidden');
+    }
+
+    function renderText() {
+      const t = TEXT[state.lang];
+      document.getElementById('subTitle').textContent = t.sub;
+      document.getElementById('lblMenu').textContent = t.m;
+      document.getElementById('lblDate').textContent = t.d;
+      document.getElementById('lblTime').textContent = t.t;
+      document.getElementById('lblName').textContent = t.n;
+      document.getElementById('lblNote').textContent = t.note;
+      document.getElementById('submitBtn').textContent = state.submitting ? t.submitting : t.btn;
+
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        const active = btn.dataset.lang === state.lang;
+        btn.className = active
+          ? 'lang-btn px-2 py-1 text-xs font-bold rounded-md bg-white shadow-sm text-slate-900'
+          : 'lang-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600';
+      });
+    }
+
+    function renderMenus() {
+      const el = document.getElementById('menuList');
+      el.innerHTML = MENUS.map(m => {
+        const sel = m.id === state.selectedMenuId;
+        return `<button type="button" data-menu="${m.id}" class="menu-btn w-full px-3.5 py-3 rounded-xl border text-left text-xs flex justify-between items-center ${sel ? 'border-[#06C755] bg-emerald-50 font-bold' : 'border-slate-200 bg-white'}">
+          <span>${m[state.lang]}</span>
+          <span class="font-mono text-slate-600">${m.price}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function renderDatesAndTimes() {
+      const t = TEXT[state.lang];
+      const dateEl = document.getElementById('dateList');
+      dateEl.innerHTML = state.days.map(d => {
+        const sel = d.date === state.selectedDate;
+        return `<button type="button" data-date="${d.date}" class="date-btn shrink-0 w-16 py-2 rounded-xl border text-center ${sel ? 'border-[#06C755] bg-[#06C755] text-white font-bold' : 'border-slate-200 bg-white text-slate-700'}">
+          <div class="text-xs">${d.label}</div>
+          <div class="text-[10px] opacity-80">(${d.dow})</div>
+        </button>`;
+      }).join('');
+
+      const dayObj = state.days.find(d => d.date === state.selectedDate);
+      const timeEl = document.getElementById('timeList');
+      if (!dayObj) { timeEl.innerHTML = ''; return; }
+
+      timeEl.innerHTML = dayObj.slots.map(s => {
+        const sel = s.available && s.time === state.selectedTime;
+        if (!s.available) {
+          return `<button type="button" disabled class="py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-xs font-mono">
+            <div>${s.time}</div><div class="text-[10px]">${t.full}</div>
+          </button>`;
+        }
+        return `<button type="button" data-time="${s.time}" class="time-btn py-2.5 rounded-xl border text-xs font-mono ${sel ? 'border-[#06C755] bg-emerald-50 text-emerald-800 font-bold ring-1 ring-[#06C755]' : 'border-slate-200 bg-white text-slate-800'}">
+          <div>${s.time}</div><div class="text-[10px] text-slate-500">${t.open}</div>
+        </button>`;
+      }).join('');
+    }
+
+    async function loadSlots() {
+      showBanner(TEXT[state.lang].loading, 'info');
+      try {
+        const res = await fetch(CONFIG.GAS_WEBAPP_URL);
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'Failed to load');
+
+        // 支持 URL 参数 ?shop=店名 动态改写标题（冷开发利器）
+        const urlShop = new URLSearchParams(window.location.search).get('shop');
+        document.getElementById('shopTitle').textContent = urlShop || json.shopName || 'オンライン予約';
+
+        state.days = json.days || [];
+        if (state.days.length > 0) {
+          const firstAvailableDay = state.days.find(d => d.slots.some(s => s.available)) || state.days[0];
+          state.selectedDate = firstAvailableDay.date;
+          const firstOpen = firstAvailableDay.slots.find(s => s.available);
+          state.selectedTime = firstOpen ? firstOpen.time : null;
+        }
+        document.getElementById('statusBanner').classList.add('hidden');
+        renderDatesAndTimes();
+      } catch (err) {
+        showBanner('空き枠の取得に失敗しました。GAS_WEBAPP_URL の設定を確認してください。', 'error');
+      }
+    }
+
+    async function initLiff() {
+      try {
+        await liff.init({ liffId: CONFIG.LIFF_ID });
+        if (liff.isLoggedIn()) {
+          const profile = await liff.getProfile();
+          state.userId = profile.userId;
+          state.displayName = profile.displayName;
+          document.getElementById('nameInput').value = profile.displayName;
+        }
+      } catch (err) {
+        console.warn('LIFF init skipped or outside LINE:', err);
+      }
+    }
+
+    async function submitBooking() {
+      if (state.submitting) return;
+      if (!state.selectedDate || !state.selectedTime) {
+        showBanner('日時を選択してください。', 'error');
+        return;
+      }
+      const name = document.getElementById('nameInput').value.trim();
+      if (!name) {
+        showBanner('お名前を入力してください。', 'error');
+        return;
+      }
+
+      const menu = MENUS.find(m => m.id === state.selectedMenuId) || MENUS[0];
+      state.submitting = true;
+      document.getElementById('submitBtn').disabled = true;
+      renderText();
+
+      try {
+        // Content-Type: text/plain にして GAS の CORS プリフライトを回避
+        const res = await fetch(CONFIG.GAS_WEBAPP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'book',
+            userId: state.userId,
+            name: name,
+            menuJa: menu.ja,
+            date: state.selectedDate,
+            time: state.selectedTime,
+            note: document.getElementById('noteInput').value.trim(),
+            lang: state.lang
+          })
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'Booking failed');
+
+        // LINE内ブラウザなら顧客側からメッセージ自動送信 → Webhook Reply API（0通消費）をトリガー
+        if (typeof liff !== 'undefined' && liff.isInClient()) {
+          await liff.sendMessages([{
+            type: 'text',
+            text: `【予約完了】\n予約ID: ${json.bookingId}\n日時: ${json.date} ${json.time}\n内容: ${menu[state.lang]}`
+          }]);
+          liff.closeWindow();
+        } else {
+          showBanner(`予約確定しました（${json.bookingId}）！LINEアプリ内から開くと自動でトークに確認カードが届きます。`, 'info');
+          await loadSlots();
+        }
+      } catch (err) {
+        showBanner(err.message || '予約に失敗しました', 'error');
+      } finally {
+        state.submitting = false;
+        document.getElementById('submitBtn').disabled = false;
+        renderText();
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.lang = btn.dataset.lang;
+        renderText();
+        renderMenus();
+        renderDatesAndTimes();
+      });
+    });
+
+    document.getElementById('menuList').addEventListener('click', e => {
+      const b = e.target.closest('.menu-btn');
+      if (!b) return;
+      state.selectedMenuId = b.dataset.menu;
+      renderMenus();
+    });
+
+    document.getElementById('dateList').addEventListener('click', e => {
+      const b = e.target.closest('.date-btn');
+      if (!b) return;
+      state.selectedDate = b.dataset.date;
+      const d = state.days.find(x => x.date === state.selectedDate);
+      const open = d ? d.slots.find(s => s.available) : null;
+      state.selectedTime = open ? open.time : null;
+      renderDatesAndTimes();
+    });
+
+    document.getElementById('timeList').addEventListener('click', e => {
+      const b = e.target.closest('.time-btn');
+      if (!b) return;
+      state.selectedTime = b.dataset.time;
+      renderDatesAndTimes();
+    });
+
+    document.getElementById('submitBtn').addEventListener('click', submitBooking);
+
+    (async function boot() {
+      const urlShop = new URLSearchParams(window.location.search).get('shop');
+      if (urlShop) document.getElementById('shopTitle').textContent = urlShop;
+      renderText();
+      renderMenus();
+      await initLiff();
+      await loadSlots();
+    })();
+  </script>
+</body>
+</html>
